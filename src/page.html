@@ -1,0 +1,415 @@
+<title>RoadRed Racing</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a night street race you can drive
+   IDEA the pit-wall timing screen and start gantry of a Bangkok night race
+   PICTURE the live 3D scene: the GT07 and its driver on the grid under neon
+   COLOUR ground #0b0a10, ink #f6f3ee, crimson #e0213a, gold #ffcf4a, teal #37d6c9
+   TYPE Chakra Petch (display, numerals) + IBM Plex Sans Thai (text)
+   LAYOUT laptop: scene full-bleed, driver panel docked left, HUD in the corners;
+          phone: panel as a bottom sheet, touch pads under the thumbs.
+          The garage takes the driver panel's place, so the car being tuned stays in view. */
+:root{color-scheme:dark;--bg:#0b0a10;--ink:#f6f3ee;--dim:#b9b4c2;--red:#e0213a;--gold:#ffcf4a;--teal:#37d6c9;--panel:rgba(14,12,20,.86);--line:rgba(255,255,255,.16);
+  --sl:max(14px,env(safe-area-inset-left,0px));--sr:max(14px,env(safe-area-inset-right,0px));--st:max(12px,env(safe-area-inset-top,0px));--sb:max(12px,env(safe-area-inset-bottom,0px))}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai",Tahoma,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,.num,.disp{font-family:"Chakra Petch","IBM Plex Sans Thai",Tahoma,sans-serif}
+h1{margin:0;font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;font-weight:700}
+h2{margin:0;font-size:22px;line-height:1.15;font-weight:700}
+p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 20px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.07);font-weight:600}
+.btn:hover{background:rgba(255,255,255,.14)}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-family:"Chakra Petch","IBM Plex Sans Thai",sans-serif;font-size:20px;font-weight:700}
+.btn.primary:hover{background:#f4334c}
+.btn:active{transform:translateY(1px)}
+
+/* loading + error */
+.screen{position:fixed;inset:0;display:grid;place-content:center;gap:18px;padding:24px var(--sr) 24px var(--sl);background:linear-gradient(160deg,#17060b 0%,#0b0a10 55%,#07121a 100%);text-align:left;z-index:30}
+.screen .mark{font-family:"Chakra Petch",sans-serif;font-weight:700;font-size:clamp(44px,11vw,96px);line-height:1;letter-spacing:-.02em}
+.screen .mark b{color:var(--red)}
+.bar{width:min(420px,78vw);height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--gold));transition:width .15s}
+#loadText,#errorMsg{color:var(--dim);font-size:15px}
+
+/* driver select, and the garage that takes its place */
+#select,#garage{position:fixed;inset:0 auto 0 0;width:min(430px,44vw);padding:var(--st) 22px var(--sb) max(22px,env(safe-area-inset-left,0px));background:linear-gradient(90deg,var(--panel) 72%,rgba(14,12,20,0));display:flex;flex-direction:column;gap:12px;overflow-y:auto;z-index:20;touch-action:pan-y}
+#select .sub{color:var(--dim);font-size:15px}
+#select .sub b{color:var(--gold);font-weight:600}
+.levelRow{display:flex;flex-direction:column;gap:5px}
+#levels,.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid var(--line)}
+.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+#levels button,.tabs button{min-height:40px;padding:4px 6px;border-radius:8px;font-weight:600;font-size:15px;color:var(--dim)}
+#levels button:hover,.tabs button:hover{background:rgba(255,255,255,.1);color:var(--ink)}
+#levels button[aria-pressed=true],.tabs button[aria-selected=true]{background:var(--gold);color:#17120a}
+#levelNote{font-size:13px;line-height:1.35;color:var(--dim)}
+#rivalInfo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:15px;color:var(--dim)}
+#rivalInfo span{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600}
+#rivalInfo i,#resOrder i{flex:none;width:12px;height:12px;border-radius:50%;border:1px solid rgba(255,255,255,.5)}
+.pickLabel{font-size:15px;font-weight:600;color:var(--ink)}
+#drivers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.card{position:relative;display:block;padding:0;border-radius:12px;overflow:hidden;border:2px solid var(--line);background:#16131c;text-align:left}
+.card img.full{display:block;width:100%;aspect-ratio:5/6;object-fit:cover;object-position:50% 10%}
+.card img.face{display:none}
+.card .meta{position:absolute;inset:auto 0 0 0;display:flex;flex-direction:column;gap:2px;padding:26px 10px 9px;background:linear-gradient(180deg,rgba(11,10,16,0),rgba(11,10,16,.92) 45%)}
+.card b{font-family:"Chakra Petch","IBM Plex Sans Thai",sans-serif;font-size:22px;line-height:1.1}
+.card small{font-size:13px;line-height:1.3;color:var(--dim)}
+.card[aria-pressed=true]{border-color:var(--red);box-shadow:0 0 0 2px var(--red) inset;background:#2a1017}
+.card[aria-pressed=true]::after{content:"เลือกแล้ว";position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:6px;background:var(--red);font-size:13px;font-weight:600}
+.keys{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:7px 10px;align-items:center;font-size:14px;color:var(--dim)}
+kbd{display:inline-block;min-width:30px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);font:600 13px "Chakra Petch",sans-serif;text-align:center;white-space:nowrap}
+.touchHelp{display:none;font-size:14px;color:var(--dim)}
+#bestInfo{font-size:14px;color:var(--dim)}
+.goRow{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:10px}
+.goRow .btn{min-height:56px;padding:6px 10px}
+#garageBtn{flex-direction:column;gap:0;line-height:1.25}
+.money{font-family:"Chakra Petch",sans-serif;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+#garageBtn .money{font-size:15px}
+
+/* garage */
+.gHead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.gHead h2{font-size:28px}
+.gHead .money{font-size:24px}
+#gPower,#gLooks{display:flex;flex-direction:column;gap:12px}
+#gStats{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:14px;color:var(--dim)}
+#gStats .meter{height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
+#gStats .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--gold));transition:width .25s}
+#gStats b{font:600 14px "Chakra Petch","IBM Plex Sans Thai",sans-serif;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#gParts{display:grid;gap:8px}
+.part{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 8px 8px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.part .nm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;font:700 17px/1.2 "Chakra Petch","IBM Plex Sans Thai",sans-serif}
+.pips{display:inline-flex;gap:3px}
+.pips i{width:15px;height:6px;border-radius:3px;background:rgba(255,255,255,.2)}
+.pips i.on{background:var(--gold)}
+.part>small{grid-column:1;font-size:13px;line-height:1.35;color:var(--dim)}
+.part .buy,.part .full{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:98px;min-height:46px;padding:4px 10px;border-radius:10px;font:600 13px/1.2 "IBM Plex Sans Thai",Tahoma,sans-serif}
+.part .buy{background:var(--red);color:#fff}
+.part .buy:hover{background:#f4334c}
+.part .buy b{font:700 17px/1.15 "Chakra Petch",sans-serif;font-variant-numeric:tabular-nums}
+.part .buy:disabled{background:rgba(255,255,255,.08);color:var(--dim);cursor:not-allowed}
+.part .full{color:var(--teal);border:1px solid rgba(55,214,201,.4)}
+.lookGroup{display:flex;flex-direction:column;gap:6px}
+.lookGroup>p{font-size:14px;font-weight:600}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.sw{display:flex;align-items:center;gap:8px;min-height:46px;padding:4px 8px;border-radius:10px;border:2px solid var(--line);background:rgba(255,255,255,.05);text-align:left;line-height:1.2}
+.sw:hover{background:rgba(255,255,255,.11)}
+.sw i{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid rgba(255,255,255,.6)}
+.sw i.none{border-style:dashed;background:linear-gradient(135deg,transparent 46%,rgba(255,255,255,.6) 46% 54%,transparent 54%)}
+.sw i.f-gloss{background:linear-gradient(135deg,#fff 0 16%,#f0425a 36%,#8a1223)}
+.sw i.f-matte{background:#9a3442}
+.sw i.f-metal{background:linear-gradient(135deg,#ffd0d6,#c21f36 40%,#4a0c16 68%,#d85568)}
+.sw i.f-chrome{background:linear-gradient(135deg,#fff,#97a0b4 38%,#262b3a 58%,#e3e9f6)}
+.sw span{display:flex;flex-direction:column}
+.sw b{font-size:14px;font-weight:600}
+.sw small{font:600 13px "Chakra Petch","IBM Plex Sans Thai",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.sw.own small{color:var(--dim)}
+.sw[aria-pressed=true]{border-color:var(--red);background:#2a1017}
+.sw[aria-pressed=true] small{color:var(--ink)}
+.sw.try{border-color:var(--gold);border-style:dashed}
+#gBuy{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 8px 8px 14px;border-radius:12px;background:#1f1a12;border:1px solid var(--gold);font-size:14px;line-height:1.3}
+#gBuyBtn{flex:none;min-height:46px;padding:6px 16px;border-radius:10px;background:var(--gold);color:#17120a;font:700 16px "Chakra Petch","IBM Plex Sans Thai",sans-serif;white-space:nowrap}
+#gBuyBtn:disabled{background:rgba(255,255,255,.1);color:var(--dim);cursor:not-allowed}
+#gDone{width:100%;min-height:52px;flex:none}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:"Chakra Petch","IBM Plex Sans Thai",sans-serif}
+.chip{position:absolute;top:var(--st);left:var(--sl);display:flex;align-items:center;gap:10px;padding:6px 14px 6px 6px;border-radius:30px;background:var(--panel);border:1px solid var(--line)}
+.chip img{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--red)}
+.chip .who{display:flex;flex-direction:column;line-height:1.15}
+.chip .who span{font-size:13px;color:var(--dim)}
+.chip .who b{font-size:20px}
+.chip .pos{display:flex;flex-direction:column;line-height:1.15;margin-left:2px;padding-left:12px;border-left:1px solid var(--line)}
+.chip .pos>span{font-size:13px;color:var(--dim)}
+.chip .pos b{font-size:20px;color:var(--gold);font-variant-numeric:tabular-nums}
+.chip .pos small{font-size:13px;font-weight:500;color:var(--dim)}
+#pos{display:inline-block}
+#pos.up{animation:posUp .7s ease-out}
+#pos.down{animation:posDown .7s ease-out}
+@keyframes posUp{0%{color:#35e07a;transform:scale(1.7)}100%{transform:scale(1)}}
+@keyframes posDown{0%{color:#ff6a7d;transform:scale(1.7)}100%{transform:scale(1)}}
+.times{position:absolute;top:var(--st);right:var(--sr);display:grid;grid-template-columns:auto auto;gap:2px 12px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--dim)}
+.times b{color:var(--ink);font-size:17px;text-align:right;font-variant-numeric:tabular-nums}
+.times .now b{color:var(--gold);font-size:22px}
+.speedo{position:absolute;right:var(--sr);bottom:var(--sb);width:214px;padding:10px 14px 12px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+.speedo .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#spd{font-size:64px;line-height:.95;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.speedo .side{display:flex;flex-direction:column;align-items:center;gap:3px}
+.speedo .unit{font-size:13px;color:var(--dim);white-space:nowrap}
+.gearBox{display:grid;place-items:center;width:46px;height:46px;border-radius:10px;background:var(--red);font-size:28px;font-weight:700}
+.rpm{margin-top:8px;height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
+.rpm i{display:block;height:100%;width:20%;background:linear-gradient(90deg,var(--teal) 0 60%,var(--gold) 80%,var(--red))}
+.nos{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;font-weight:600;color:#9fd4ff}
+.nos div{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
+.nos i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#2a7bff,#7de3ff)}
+.nos.burn i{background:linear-gradient(90deg,#9fe9ff,#fff)}
+.nos.low{color:var(--dim)}
+.nos.low i{background:#66708a}
+#minimap{position:absolute;left:var(--sl);bottom:var(--sb);width:180px;height:180px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+#pauseBtn{position:absolute;top:var(--st);left:50%;transform:translateX(-50%);pointer-events:auto;min-height:44px;padding:6px 16px;border-radius:22px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+#drift{position:absolute;top:31%;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;white-space:nowrap;text-shadow:0 2px 12px rgba(0,0,0,.75)}
+#drift small{display:block;font-size:15px;font-weight:600;letter-spacing:.06em;opacity:.92}
+#drift b{display:block;font-size:46px;font-weight:700;font-style:italic;line-height:1.05;color:#ffd23f}
+#drift .mult{margin-left:8px;font-size:24px;color:#ff7a3d}
+#drift #driftTotal{font-size:13px;opacity:.75}
+#drift.bank b{color:#6dff8a}
+#drift.crash b{color:#ff5466;font-size:32px}
+#wrong{position:absolute;top:26%;left:50%;transform:translateX(-50%);padding:8px 22px;border-radius:10px;background:var(--red);font-size:26px;font-weight:700;white-space:nowrap}
+#toast{position:fixed;top:max(17%,calc(var(--st) + 112px));left:50%;transform:translateX(-50%);z-index:12;padding:8px 20px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font:600 18px "Chakra Petch","IBM Plex Sans Thai",sans-serif;white-space:nowrap;pointer-events:none}
+#toast.big{font-size:clamp(28px,6vw,46px);font-weight:700;background:none;border:0;text-shadow:0 3px 0 #000,0 0 24px rgba(224,33,58,.9)}
+#countdown{position:fixed;top:max(9%,calc(var(--st) + 52px));left:50%;transform:translateX(-50%);z-index:12;pointer-events:none}
+#cdLights{display:flex;gap:10px;padding:10px 14px;border-radius:14px;background:#0a0a0e;border:1px solid var(--line)}
+#cdLights i{width:30px;height:30px;border-radius:50%;background:#2a0b10;border:2px solid #3a1a20}
+#cdLights i.red{background:#ff2440;box-shadow:0 0 18px #ff2440}
+#cdLights i.green{background:#35e07a;box-shadow:0 0 18px #35e07a}
+
+/* touch pads */
+#touch{position:fixed;inset:auto 0 0 0;z-index:11;display:flex;justify-content:space-between;align-items:flex-end;padding:0 var(--sr) var(--sb) var(--sl);pointer-events:none}
+#touch .grp{display:flex;gap:12px;align-items:flex-end;pointer-events:auto}
+.pad{flex:none;display:grid;place-items:center;width:76px;height:76px;border-radius:50%;background:rgba(14,12,20,.62);border:2px solid var(--line);font:700 16px "Chakra Petch","IBM Plex Sans Thai",sans-serif;-webkit-tap-highlight-color:transparent}
+.pad svg{width:34px;height:34px;fill:var(--ink)}
+.pad.gas{width:92px;height:92px;background:rgba(224,33,58,.7);border-color:#ff6a7d;font-size:19px}
+.pad.small{width:66px;height:66px;font-size:15px}
+.pad .sub{display:block;font-size:10px;font-weight:600;opacity:.75;line-height:1.1}
+#touch .stack{display:flex;flex-direction:column;align-items:center;gap:10px}
+.pad.nosPad{background:rgba(32,110,255,.62);border-color:#7de3ff;font-size:15px}
+.pad.on{background:var(--gold);color:#17120a;border-color:#fff}
+.pad.on svg{fill:#17120a}
+
+/* modal cards */
+.modal{position:fixed;inset:0;display:grid;place-items:center;padding:16px var(--sr) 16px var(--sl);background:rgba(6,5,10,.55);z-index:25}
+.sheet{width:min(420px,100%);max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:22px;border-radius:16px;background:#12101a;border:1px solid var(--line);touch-action:pan-y}
+.sheet.wide{width:min(660px,100%)}
+.sheet .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 20px}
+.sheet .col{display:flex;flex-direction:column;gap:6px}
+.sheet .who{display:flex;align-items:center;gap:12px}
+.sheet .who img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid var(--red)}
+.sheet .big{font:700 clamp(44px,12vw,64px)/1 "Chakra Petch",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.sheet .lbl{font-size:14px;color:var(--dim)}
+#resLaps,#resOrder{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-family:"Chakra Petch","IBM Plex Sans Thai",sans-serif}
+#resLaps li,#resOrder li{display:flex;justify-content:space-between;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+#resOrder li{align-items:center;justify-content:flex-start;gap:9px}
+#resOrder .n{width:1.1em;font-weight:700;color:var(--dim)}
+#resOrder .nm{flex:1;font-family:"IBM Plex Sans Thai",Tahoma,sans-serif;font-weight:600}
+#resOrder b{color:var(--dim);font-weight:600}
+#resOrder li.me{background:rgba(224,33,58,.22);box-shadow:0 0 0 1px var(--red) inset}
+#resOrder li.me .n,#resOrder li.me b{color:var(--ink)}
+#resOrder li:first-child .n{color:var(--gold)}
+#resLaps li.best{background:rgba(55,214,201,.18)}
+#resLaps li.best b::after{content:" เร็วสุด";font:400 13px "IBM Plex Sans Thai",sans-serif;color:var(--teal)}
+.sheet .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px}
+.prize{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 14px;border-radius:12px;background:rgba(255,207,74,.1);border:1px solid rgba(255,207,74,.45)}
+.prize p{font-size:14px;line-height:1.4;color:var(--dim)}
+.prize p:first-child{color:var(--ink);font-weight:600}
+.prize>b{font:700 30px/1 "Chakra Petch",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+body.touch .keys{display:none}
+body.touch .touchHelp{display:block}
+body.touch .speedo{bottom:auto;top:calc(var(--st) + 122px);width:176px;padding:6px 12px 8px}
+body.touch #spd{font-size:44px}
+body.touch .gearBox{width:36px;height:36px;font-size:22px}
+body.touch #minimap{bottom:auto;top:calc(var(--st) + 66px);width:104px;height:104px}
+
+@media(min-width:1000px){
+  #results{justify-items:start;padding-left:max(28px,env(safe-area-inset-left,0px));background:linear-gradient(90deg,rgba(6,5,10,.82),rgba(6,5,10,.6) 52%,rgba(6,5,10,0) 82%)}
+  #results .sheet{width:min(620px,54vw)}
+}
+@media(min-width:701px){
+  body[data-state=garage] #toast{left:calc(50% + min(215px,22vw))} /* centred on the free part of the screen, beside the garage panel */
+}
+@media(max-height:500px){
+  #touch .stack{flex-direction:row;align-items:flex-end;gap:12px} /* N2O beside the gas pedal, clear of the speedometer */
+  #drift{top:22%}
+  #drift b{font-size:32px}
+}
+@media(max-width:700px){
+  #select,#garage{inset:auto 0 0 0;width:auto;max-height:66%;padding:16px var(--sr) var(--sb) var(--sl);background:linear-gradient(180deg,rgba(14,12,20,0),var(--panel) 16%);gap:10px}
+  #garage{max-height:62%;padding-top:22px}
+  #select h1{font-size:34px}
+  .gHead h2{font-size:24px}
+  #drivers{gap:10px}
+  .times{font-size:13px;padding:6px 10px}
+  .times b{font-size:15px}
+  .times .now b{font-size:18px}
+  .times .tot{display:none}
+  #pauseBtn{left:auto;right:var(--sr);top:calc(var(--st) + 86px);transform:none}
+  .speedo{width:184px}
+  #spd{font-size:50px}
+  #minimap{width:120px;height:120px}
+  body.touch #minimap{top:calc(var(--st) + 62px);width:96px;height:96px}
+  body.touch .speedo{top:calc(var(--st) + 62px);right:auto;left:calc(var(--sl) + 106px);width:158px}
+  body.touch #countdown{top:calc(var(--st) + 172px)}
+  body.touch #toast{top:calc(var(--st) + 238px)}
+  body.touch #spd{font-size:40px}
+  body.touch #drift{top:calc(var(--st) + 290px)}
+  #drift b{font-size:36px}
+}
+@media(max-width:480px){
+  .chip{padding-left:12px}
+  .chip img{display:none}
+  .sheet{padding:16px;gap:12px}
+  #touch .grp{gap:6px}
+  .pad{width:60px;height:60px}
+  .pad.small{width:52px;height:52px;font-size:14px}
+  .pad.gas{width:76px;height:76px;font-size:17px}
+  #touch .stack{gap:8px}
+}
+@media(max-width:700px),(max-height:700px){
+  .card{display:flex;align-items:center;gap:10px;padding:8px;min-height:72px}
+  .card img.full{display:none}
+  .card img.face{display:block;flex:none;width:54px;height:54px;border-radius:8px;object-fit:cover}
+  .card .meta{position:static;padding:0;background:none}
+  .card b{font-size:19px}
+  .card[aria-pressed=true]::after{display:none}
+}
+@media(max-height:560px){
+  #select,#garage{gap:8px}
+  .gHead h2{font-size:22px}
+  .goRow .btn{min-height:48px}
+  #select h1{font-size:30px}
+  .keys,.pickLabel,#levelNote{display:none}
+  .sheet{padding:14px 18px;gap:10px}
+  .sheet .who img{width:44px;height:44px}
+  .sheet .big{font-size:38px}
+  #resLaps li,#resOrder li{padding:4px 10px}
+}
+@media(prefers-reduced-motion:reduce){.bar i,#gStats .meter i{transition:none}#pos.up,#pos.down{animation:none}}
+</style>
+
+<canvas id="view" aria-label="ฉากแข่งรถ 3 มิติ"></canvas>
+
+<div id="loading" class="screen">
+  <div class="mark">ROAD<b>RED</b></div>
+  <p class="disp" style="font-size:20px;font-weight:600">สนามถนนกรุงเทพฯ ยามค่ำ</p>
+  <div class="bar"><i id="loadBar"></i></div>
+  <p id="loadText">กำลังเตรียมสนาม…</p>
+</div>
+
+<div id="error" class="screen" hidden>
+  <div class="mark">ROAD<b>RED</b></div>
+  <p id="errorMsg">เกิดข้อผิดพลาด</p>
+  <button class="btn primary" id="retryBtn" type="button">ลองใหม่</button>
+</div>
+
+<section id="select" hidden>
+  <h1>RoadRed</h1>
+  <p class="sub">สนามถนนกรุงเทพฯ · <b id="lapsInfo">3 รอบ</b></p>
+  <p id="rivalInfo"></p>
+  <div class="levelRow">
+    <div id="levels" role="group" aria-label="ระดับความยาก"></div>
+    <p id="levelNote"></p>
+  </div>
+  <p class="pickLabel">เลือกนักแข่ง</p>
+  <div id="drivers"></div>
+  <div class="goRow">
+    <button class="btn" id="garageBtn" type="button"><span>อู่แต่งรถ</span><span class="money" id="selMoney">฿0</span></button>
+    <button class="btn primary" id="startBtn" type="button">เริ่มแข่ง</button>
+  </div>
+  <div class="keys">
+    <kbd>↑</kbd><span>เดินหน้า</span><kbd>↓</kbd><span>ถอยหลัง</span>
+    <kbd>←</kbd><span>เลี้ยวซ้าย</span><kbd>→</kbd><span>เลี้ยวขวา</span>
+    <kbd>Space</kbd><span>เบรค · แตะขณะเร่งและเลี้ยว = ดริฟต์</span><kbd>Shift</kbd><span>ไนตรัส (ถ้าติดตั้ง)</span>
+    <kbd>C</kbd><span>เปลี่ยนกล้อง</span><kbd>R</kbd><span>รีเซ็ตรถ</span>
+    <kbd>P</kbd><span>พักเกม</span><kbd>M</kbd><span>เปิด-ปิดเสียง</span>
+  </div>
+  <p class="touchHelp">ปุ่มบนจอ: ลูกศรซ้าย-ขวาเพื่อเลี้ยว · เร่ง = เดินหน้า · ถอย = ถอยหลัง · เบรค (แตะขณะเร่งและเลี้ยว = ดริฟต์) · N2O = ไนตรัส (ถ้าติดตั้ง)</p>
+  <p id="bestInfo"></p>
+</section>
+
+<section id="garage" aria-label="อู่แต่งรถ" hidden>
+  <div class="gHead"><h2>อู่แต่งรถ</h2><span class="money" id="gMoney" aria-label="เงินที่มี">฿0</span></div>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="gTabPower" aria-controls="gPower" aria-selected="true">ความแรง</button>
+    <button type="button" role="tab" id="gTabLooks" aria-controls="gLooks" aria-selected="false">ความสวยงาม</button>
+  </div>
+  <div id="gPower" role="tabpanel" aria-labelledby="gTabPower">
+    <div id="gStats"></div>
+    <div id="gParts"></div>
+  </div>
+  <div id="gLooks" role="tabpanel" aria-labelledby="gTabLooks" hidden></div>
+  <div id="gBuy" hidden><span id="gBuyName"></span><button type="button" id="gBuyBtn">ซื้อ</button></div>
+  <button class="btn primary" id="gDone" type="button">เสร็จแล้ว</button>
+</section>
+
+<div id="hud" hidden>
+  <div class="chip"><img id="hudFace" alt=""><div class="who"><span id="hudName">นักแข่ง</span><b>รอบ <span id="lap">1/3</span></b></div><div class="pos"><span>อันดับ</span><b><span id="pos">4</span><small id="posOf">/4</small></b></div></div>
+  <div class="times">
+    <span class="now">รอบนี้</span><span class="now"><b id="lapTime">0:00.00</b></span>
+    <span>ดีที่สุด</span><b id="bestLap">--:--.--</b>
+    <span class="tot">รวม</span><b class="tot" id="totalTime">0:00.00</b>
+  </div>
+  <button id="pauseBtn" type="button">พัก</button>
+  <div id="wrong" hidden>ผิดทาง!</div>
+  <div id="drift" hidden><small id="driftLabel">ดริฟต์</small><b><span id="driftPts">0</span><span class="mult" id="driftMult"></span></b><small id="driftTotal"></small></div>
+  <canvas id="minimap" aria-label="แผนที่สนาม"></canvas>
+  <div class="speedo">
+    <div class="row"><span id="spd">0</span><span class="side"><span class="gearBox" id="gear">1</span><span class="unit">กม./ชม.</span></span></div>
+    <div class="rpm"><i id="rpm"></i></div>
+    <div class="nos" id="nosBox" hidden><span>N2O</span><div><i id="nos"></i></div></div>
+  </div>
+</div>
+
+<div id="countdown" hidden><div id="cdLights"><i></i><i></i><i></i><i></i><i></i></div></div>
+<div id="toast" hidden></div>
+
+<div id="touch" hidden>
+  <div class="grp">
+    <button class="pad" data-key="left" type="button" aria-label="เลี้ยวซ้าย"><svg viewBox="0 0 24 24"><path d="M15.5 4 7 12l8.5 8v-5H21V9h-5.5z"/></svg></button>
+    <button class="pad" data-key="right" type="button" aria-label="เลี้ยวขวา"><svg viewBox="0 0 24 24"><path d="M8.5 4 17 12l-8.5 8v-5H3V9h5.5z"/></svg></button>
+  </div>
+  <div class="grp">
+    <button class="pad small" data-key="brake" type="button" aria-label="เบรค และดริฟต์เมื่อกดขณะเลี้ยว">เบรค<small class="sub">ดริฟต์</small></button>
+    <button class="pad small" data-key="down" type="button">ถอย</button>
+    <div class="stack">
+      <button class="pad small nosPad" id="nitroPad" data-key="nitro" type="button" aria-label="ไนตรัส" hidden>N2O</button>
+      <button class="pad gas" data-key="up" type="button">เร่ง</button>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="modal" hidden>
+  <div class="sheet">
+    <h2>พักเกม</h2>
+    <div class="acts">
+      <button class="btn primary" id="resumeBtn" type="button">แข่งต่อ</button>
+      <button class="btn" id="restartBtn" type="button">เริ่มใหม่</button>
+      <button class="btn" id="quitBtn" type="button">เปลี่ยนนักแข่ง</button>
+    </div>
+  </div>
+</div>
+
+<div id="results" class="modal" hidden>
+  <div class="sheet wide">
+    <div class="who"><img id="resFace" alt=""><div><h2 id="resTitle">เข้าเส้นชัย!</h2><p class="lbl">นักแข่ง <span id="resDriver"></span></p></div></div>
+    <div class="cols">
+      <div class="col"><p class="lbl">ผลการแข่ง</p><ol id="resOrder"></ol></div>
+      <div class="col"><p class="lbl">เวลารวม</p><p class="big" id="resTotal">0:00.00</p><ol id="resLaps"></ol></div>
+    </div>
+    <div class="prize"><div><p>เงินรางวัล</p><p id="resPrizeNote"></p></div><b id="resPrize">+฿0</b></div>
+    <div class="acts">
+      <button class="btn primary" id="againBtn" type="button">แข่งอีกครั้ง</button>
+      <button class="btn" id="resGarageBtn" type="button">อู่แต่งรถ</button>
+      <button class="btn" id="changeBtn" type="button">เปลี่ยนนักแข่ง</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/MaskPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+/*INLINE:sim.js*/
+</script>
+<script>
+/*INLINE:game.js*/
+</script>

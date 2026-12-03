@@ -1,0 +1,4 @@
+node_modules/
+screenshots/
+dist/
+__pycache__/

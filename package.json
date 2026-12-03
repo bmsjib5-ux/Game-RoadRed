@@ -1,0 +1,19 @@
+{
+  "name": "roadred-racing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RoadRed: 3D street racing on a stylised Bangkok night circuit (three.js r147)",
+  "scripts": {
+    "assets": "python tools/build_assets.py",
+    "scenery": "python tools/build_scenery.py",
+    "facades": "python tools/build_facades.py",
+    "build": "python tools/build_page.py",
+    "serve": "python -m http.server 8000",
+    "test": "node --test tests/sim.test.js",
+    "smoke": "node tests/smoke.js",
+    "shots": "node tests/shots.js screenshots all"
+  },
+  "devDependencies": {
+    "three": "0.147.0"
+  }
+}
